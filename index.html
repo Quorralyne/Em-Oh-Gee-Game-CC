@@ -28,6 +28,25 @@ const HUES = [150, 215, 285, 60, 330];
 const RS = [505, 535, 562, 596];
 const RB_SLOW = [0.36, 0.27, 0.13, 0.07, 0.04], RB_FAST = 0.05;
 const SKILL = [1.0, 1.05, 1.10, 1.16, 1.22];
+// FUN: tow-and-kick tuning (all simulation constants for the rule change live here)
+const TOW_CHARGE = 1.5,  // s tucked in a wake (sprint released) to fill the kick charge
+  TOW_FADE = 3,          // s for the charge to leak away out of a wake
+  TOW_SLOW = 0.25,       // the charge fills at full rate behind a rival running at base x TOW_CAP or faster, proportionally slower behind slower ones, never below this fraction
+  TOW_CAP = 1.42,        // tucked in, you are pulled along at the rival's pace up to base x this
+  TOW_REGEN = 11,        // stamina/s refilled in a wake
+  SPR_MUL = 1.32,        // uncharged sprint (was 1.42)
+  KICK_MUL = 0.34,       // extra sprint speed at full charge (x1.66 fading to x1.32)
+  KICK_FADE = 2.6,       // s a full charge lasts while sprinting
+  KICK_SHOW = 0.6,       // charge needed for a sprint to count (and show) as a kick
+  SPR_DRAIN = 24,        // stamina/s while sprinting (unchanged)
+  KICK_DRAIN = 0,        // extra stamina/s per unit of charge while kicking (tuning lever, off)
+  BURN_T = 1.6,          // s burnt out (was 1.1)
+  BURN_MUL = 0.75,       // speed while burnt out (was 0.88)
+  LOCK_AT = 50,          // sprint stays locked after a burn-out until stamina is back to this (spec said 20; 50 measured kinder to hold-sprint beginners)
+  CARROT = 8,            // stamina per carrot (was 14)
+  RUNIN = 1200,          // last px of the race: no rival catch-up, no new rival kicks
+  RK_MIN = 3,            // rivals with index >= this (tiger, monkey) tow and kick
+  RK_CHARGE = 1.5, RK_WIND = 0.5, RK_TIME = 2.0, RK_MUL = 1.20, RK_CD = 6;
 const MED = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣'];
 
 const cv = document.getElementById('c');
@@ -255,6 +274,9 @@ const sfx = {
   finish() { if (!AC) return; const t = AC.currentTime; [523, 523, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, i === 7 ? 0.7 : 0.16, 'square', 0.12, 0, t + i * 0.13)); [262, 330, 392].forEach(f => tone(f, 1.0, 'triangle', 0.1, 0, t + 0.91)); },
   ui() { tone(660, 0.07, 'triangle', 0.12); },
   warn() { tone(1250, 0.045, 'square', 0.05); },
+  // FUN: kick whoosh; rival wind-up warning (two low blips - becomes hoofbeats behind in 3D)
+  kick() { noise(0.28, 0.2, 900, 0.7, 0, 'bandpass', null, 2600); tone(440, 0.16, 'triangle', 0.1, 880); },
+  wind() { if (!AC) return; const t = AC.currentTime; tone(196, 0.09, 'square', 0.09, 0, t); tone(196, 0.09, 'square', 0.09, 0, t + 0.16); tone(262, 0.14, 'square', 0.1, 0, t + 0.32); },
   pass() { if (!AC) return; const t = AC.currentTime; tone(660, 0.08, 'triangle', 0.14, 0, t); tone(990, 0.14, 'triangle', 0.14, 0, t + 0.07); },
   lose() { tone(330, 0.16, 'triangle', 0.1, 220); },
   launch() { noise(0.5, 0.3, 500, 0.8, 0, 'bandpass', null, 3000); tone(220, 0.4, 'sawtooth', 0.1, 880); }
@@ -394,9 +416,12 @@ function newRace(demo) {
   const seed = (Math.random() * 1e9) | 0;
   const g = genRace(seed);
   const p = mkHorse(0);
-  Object.assign(p, { stam: 100, burn: 0, regen: 0, spr: false, inv: 0, star: 0, combo: 0, maxCombo: 0, carrots: 0, hits: 0, onG: true, jumps: 0, coy: 0, buf: 0, cut: false, rode: false, wade: false, rides: 0, dustT: 0, clopT: 0, warnT: 0, draft: 0, draftT: 0, drafts: 0, launch: 0, passes: 0 });
+  Object.assign(p, { stam: 100, burn: 0, regen: 0, spr: false, inv: 0, star: 0, combo: 0, maxCombo: 0, carrots: 0, hits: 0, onG: true, jumps: 0, coy: 0, buf: 0, cut: false, rode: false, wade: false, rides: 0, dustT: 0, clopT: 0, warnT: 0, draft: 0, draftT: 0, drafts: 0, launch: 0, passes: 0,
+    tow: 0, towS: false, lock: false, kicks: 0, burns: 0 }); // FUN: tow = kick charge 0..1, lock = sprint locked after a burn-out, kicks/burns = results counters
   const riv = [];
-  for (let i = 0; i < 5; i++) { const r = mkHorse(50 + i * 52); r.i = i; r.skill = SKILL[i]; r.ph2 = Math.random() * 6; r.next = 5 + Math.random() * 9; r.fin = 0; riv.push(r); }
+  for (let i = 0; i < 5; i++) { const r = mkHorse(50 + i * 52); r.i = i; r.skill = SKILL[i]; r.ph2 = Math.random() * 6; r.next = 5 + Math.random() * 9; r.fin = 0;
+    r.tow = 0; r.wind = 0; r.kick = 0; r.kcd = 0; r.kicks = 0; // FUN: rival kick state (charge 0..1, wind-up s, kick s left, cooldown s, count) - read by the HUD / 3D build
+    riv.push(r); }
   R = { seed, obs: g.obs, picks: g.picks, gants: g.gants, gaps: g.gaps, p, riv, t: 0, cd: 2.4, cdN: 4, demo: !!demo, stage: 0, banner: null, finT: 0, place: 1, pl: 6, plT: 0, plPulse: 0, launched: false, early: false, pre: false, debug: false,
     train: { on: false, x: 0, speed: 800, warn: 0, chug: 0, n: 0 }, trig: [3 * L + 1200, 3 * L + 3900, 3 * L + 6600], results: null, newBest: false };
   if (demo) { const x0 = L - 2600; p.x = x0; p.speed = 470; for (const r of riv) { r.x = x0 - 260 + r.i * 110; r.speed = 470; } }
@@ -421,6 +446,7 @@ function pop(ch, size) { const p = R.p; part(1, p.x + 10, p.y + 120, 40, 150, 0.
 
 function stumble(p, heavy) {
   p.speed *= heavy ? 0.45 : 0.55; p.stumble = 0.5; p.inv = 1.2; p.combo = 0; p.hits++; p.stam = Math.max(0, p.stam - 8);
+  p.tow = 0; // FUN: a hit drops your kick charge
   shake = 16; flash = 0.25; sfx.hit(); burst('💥', p.x + 20, p.y + 50, 1, 0, 70); burst('⭐', p.x + 10, p.y + 60, 6, 320, 26);
   try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
 }
@@ -453,8 +479,22 @@ function updRivals(dt) {
     const d = r.x - p.x;
     // keep the pack in sight: rivals far ahead ease up (less so for the fast ones, and not at all on the run-in), stragglers push
     if (d > 250) v *= 1 - Math.min(RB_SLOW[r.i], (d - 250) / 900) * clamp((TOTAL - 1200 - r.x) / 2200, 0, 1);
+    // FUN: the top two rivals (tiger, monkey) chase harder and from closer, but not at all on the run-in
+    else if (r.i >= RK_MIN) { if (d < -250) v *= 1 + Math.min(0.10, (-d - 250) / 1500) * clamp((TOTAL - RUNIN - r.x) / 2200, 0, 1); }
     else if (d < -420) v *= 1 + Math.min(RB_FAST, (-d - 420) / 2400);
     if (R.demo) v = 470 + r.i * 4 - (r.x - p.x + 100 - r.i * 70) * 0.3;
+    // FUN: rival tow-and-kick. Sitting 34-250 px behind the player charges r.tow (RK_CHARGE s); when full the rival
+    // telegraphs for RK_WIND s (r.wind) and then kicks at xRK_MUL for RK_TIME s, followed by RK_CD s of cooldown.
+    // Fairness: no charging while the player is stumbling / invulnerable after a hit; no new kick on the run-in.
+    else if (r.i >= RK_MIN) {
+      r.kcd = Math.max(0, r.kcd - dt);
+      if (r.kick > 0) { r.kick -= dt; v *= RK_MUL; }
+      else if (r.wind > 0) { r.wind -= dt; if (r.wind <= 0) { r.wind = 0; if (r.x <= TOTAL - RUNIN) { r.kick = RK_TIME; r.kcd = RK_CD; r.kicks++; } } }
+      else if (d < -34 && d > -250 && r.kcd <= 0 && r.stumble <= 0 && r.x <= TOTAL - RUNIN && state === 'playing') {
+        if (p.stumble <= 0 && p.inv <= 0) r.tow += dt / RK_CHARGE;
+        if (r.tow >= 1) { r.tow = 0; r.wind = RK_WIND; sfx.wind(); }
+      } else r.tow = Math.max(0, r.tow - dt / 3);
+    }
     if (r.stumble > 0) { r.stumble -= dt; v *= 0.5; }
     else if (!R.demo) { r.next -= dt; if (r.next <= 0) { r.stumble = 0.8; r.next = 7 + Math.random() * 10; r.speed *= 0.6; dust(r.x, 14 + r.i * 8, 6, BI[st].dust, 1); } }
     if (r.x > TOTAL + 300) v = 0;
@@ -510,25 +550,35 @@ function updPlayer(dt) {
     if (!fin && !R.launched && R.t < 0.35) { R.launched = true; p.launch = 0.8; p.speed = Math.max(p.speed, 260); pop('🚀', 58); sfx.launch(); shake = 7; burst('✨', p.x - 20, 40, 8, 320, 24); }
   }
   p.launch = Math.max(0, p.launch - dt);
-  const want = inp.sprint && p.burn <= 0 && p.stumble <= 0 && !fin && !(p.onT && inp.duck);
+  // FUN: sprint lock after a burn-out, and a sprint that starts on a charged tow is a KICK
+  if (p.lock && p.stam >= LOCK_AT) p.lock = false;
+  const want = inp.sprint && !p.lock && p.burn <= 0 && p.stumble <= 0 && !fin && !(p.onT && inp.duck);
+  const wasSpr = p.spr;
   p.spr = want && p.stam > 0;
+  if (p.spr && !wasSpr && p.tow >= KICK_SHOW) { p.kicks++; pop('💨', 52); sfx.kick(); }
   if (p.spr) {
-    p.stam -= 24 * dt; p.regen = 0.35;
+    p.stam -= (SPR_DRAIN + KICK_DRAIN * p.tow) * dt; p.regen = 0.35;
     if (p.stam < 28) { p.warnT -= dt; if (p.warnT <= 0) { p.warnT = 0.2; sfx.warn(); } }
-    if (p.stam <= 0) { p.stam = 0; p.burn = 1.1; p.spr = false; sfx.burn(); pop('🥵', 46); }
-  } else { p.regen -= dt; if (p.regen <= 0) p.stam = Math.min(100, p.stam + (p.burn > 0 ? 20 : 13) * dt); }
-  // slipstream: tuck in behind a rival to refill stamina
-  let dr = false;
-  if (p.onG && !fin && !R.demo) { const rv = R.riv; for (let i = 0; i < 5; i++) { const d = rv[i].x - p.x; if (d > 34 && d < 250) { dr = true; break; } } }
+    // FUN: burn-out is longer, slower, drops the charge and locks sprint (see LOCK_AT)
+    if (p.stam <= 0) { p.stam = 0; p.burn = BURN_T; p.spr = false; p.lock = true; p.tow = 0; p.burns++; sfx.burn(); pop('🥵', 46); }
+  } else { p.regen -= dt; if (p.regen <= 0) p.stam = Math.min(100, p.stam + 13 * dt); } // FUN: no faster refill while burnt out (was 20/s)
+  // FUN: TOW (replaces the passive slipstream). In a rival's wake (34-250 px behind, on the ground) stamina refills,
+  // and with sprint released the kick charge p.tow fills; tv = pace of the fastest rival in the window.
+  let dr = false, tv = 0;
+  if (p.onG && !fin && !R.demo) { const rv = R.riv; for (let i = 0; i < 5; i++) { const d = rv[i].x - p.x; if (d > 34 && d < 250) { dr = true; if (rv[i].speed > tv) tv = rv[i].speed; } } }
   p.draft += ((dr ? 1 : 0) - p.draft) * Math.min(1, dt * 7);
+  if (!p.spr) p.tow = dr ? Math.min(1, p.tow + dt / TOW_CHARGE * clamp((tv / (430 + 22 * st) - 1) / (TOW_CAP - 1), TOW_SLOW, 1)) : Math.max(0, p.tow - dt / TOW_FADE); // FUN: a faster rival's wake charges the kick faster (behind a slow one, kicking at once is the better move)
+  if (p.tow >= 1 && !p.towS) { p.towS = true; sfx.clear(12); } else if (p.tow < 0.5) p.towS = false; // (one "charged" chime per charge)
   if (dr) {
-    p.stam = Math.min(100, p.stam + 11 * dt); p.drafts += dt;
+    p.stam = Math.min(100, p.stam + TOW_REGEN * dt); p.drafts += dt;
     p.draftT -= dt; if (p.draftT <= 0) { p.draftT = 0.07; part(0, p.x + 90 + Math.random() * 130, p.y + 24 + Math.random() * 80, -420, 0, 0.26, 3.5, 'rgba(255,255,255,0.95)', 0); }
   }
   const base = 430 + 22 * st;
   let tgt = base * (1 + Math.min(p.combo, 10) * 0.012);
-  if (p.spr) tgt *= 1.42;
-  if (p.burn > 0) tgt *= 0.88;
+  // FUN: KICK = sprint speed scales with the charge, which fades while you sprint; tucked in (not sprinting) you are towed at the rival's pace
+  if (p.spr) { tgt *= SPR_MUL + KICK_MUL * p.tow; p.tow = Math.max(0, p.tow - dt / KICK_FADE); }
+  else if (dr && p.burn <= 0) tgt = Math.max(tgt, Math.min(tv, base * TOW_CAP));
+  if (p.burn > 0) tgt *= BURN_MUL; // FUN: was 0.88
   if (p.launch > 0) tgt = Math.max(tgt, base * 1.35);
   if (p.star > 0) tgt = base * 1.62;
   if (p.stumble > 0) tgt = base * 0.55;
@@ -644,7 +694,8 @@ function updPlayer(dt) {
     if (k.got || k.x < p.x - 80) continue;
     if (Math.abs(k.x - p.x) < 48 && k.y + 24 > y0 - 6 && k.y - 24 < y1 + 10) {
       k.got = true;
-      if (k.t === 0) { p.carrots++; p.stam = Math.min(100, p.stam + 14); if (p.burn > 0) p.burn = Math.max(0, p.burn - 0.8); sfx.carrot(); burst('✨', k.x, k.y, 4, 200, 18); part(1, k.x, k.y, 60, 260, 0.5, 34, '🥕', 300, 6); }
+      if (k.t === 0) { p.carrots++; p.stam = Math.min(100, p.stam + CARROT); sfx.carrot(); // FUN: carrots give less and no longer shorten a burn-out
+        burst('✨', k.x, k.y, 4, 200, 18); part(1, k.x, k.y, 60, 260, 0.5, 34, '🥕', 300, 6); }
       else { p.star = 4.2; p.stam = 100; p.burn = 0; sfx.star(); burst('⭐', k.x, k.y, 10, 420, 28); shake = 8; flash = 0.2; }
     }
   }
@@ -717,7 +768,7 @@ function step(dt) {
     const LOOK = 0.9; let v = state === 'menu' ? 0 : p.speed + (p.spr || p.star > 0 ? 20 : 0);
     if (state === 'playing' && !p.onT) {
       // pull back for the speed a sprint is about to reach, and for the closing speed of anything rolling or flying towards the horse
-      if (p.spr && !p.wade) v = Math.max(v, (430 + 22 * stageAt(p.x)) * (1 + Math.min(p.combo, 10) * 0.012) * 1.42 + 20);
+      if (p.spr && !p.wade) v = Math.max(v, (430 + 22 * stageAt(p.x)) * (1 + Math.min(p.combo, 10) * 0.012) * (SPR_MUL + KICK_MUL * p.tow) + 20); // FUN: (2D camera only) look-ahead follows the kick speed
       let mv = 0; const ob = R.obs;
       for (let i = 0; i < ob.length; i++) { const o = ob[i]; if (o.bx > p.x + 1400) break; if (o.vx < 0 && !o.done && !o.dead && o.x > p.x && o.x < p.x + 1100 && -o.vx > mv) mv = -o.vx; }
       v += mv;
@@ -1184,13 +1235,16 @@ function drawWorld() {
   drawHorse(px, fy, 1, p, horseSpr(0), true);
   ctx.globalAlpha = 1;
   if (p.draft > 0.05) { ctx.globalAlpha = p.draft; E('💨', px + 74 + Math.sin(time * 18) * 5, fy - 62, 34, true); ctx.globalAlpha = 1; }
-  if (!R.demo && state !== 'finished' && (p.spr || p.burn > 0 || p.stam < 60 || p.draft > 0.3)) {
+  if (!R.demo && state !== 'finished' && (p.spr || p.burn > 0 || p.lock || p.tow > 0.05 || p.stam < 60 || p.draft > 0.3)) { // FUN: also shown while charging / locked
     const f = p.stam / 100, bw2 = 88, bx = px - bw2 / 2, byy = (p.onT ? gy - ROOF : gy) + 13;
     const low = f < 0.28 && p.spr;
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); rr(bx - 2, byy - 2, bw2 + 4, 14, 7); ctx.fill();
-    ctx.fillStyle = p.burn > 0 ? '#9a9aa6' : low ? (Math.sin(time * 30) > 0 ? '#fff' : '#ff3b30') : p.draft > 0.3 ? '#6fe3ff' : '#ffd23f';
+    ctx.fillStyle = p.burn > 0 || p.lock ? '#9a9aa6' : low ? (Math.sin(time * 30) > 0 ? '#fff' : '#ff3b30') : p.draft > 0.3 ? '#6fe3ff' : '#ffd23f';
     if (f > 0.02) { ctx.beginPath(); rr(bx, byy, Math.max(10, bw2 * f), 10, 5); ctx.fill(); }
     if (low) E('⚠️', px, fy - 150 - Math.abs(Math.sin(time * 14)) * 6, 34);
+    // FUN: feedback - kick charge strip under the bar (flashes when full), and the unlock tick at LOCK_AT while sprint is locked
+    if (p.tow > 0.02) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(bx - 2, byy + 12, bw2 + 4, 8); ctx.fillStyle = p.tow >= 1 && Math.sin(time * 24) > 0 ? '#fff' : '#35d0ff'; ctx.fillRect(bx, byy + 13, bw2 * p.tow, 5); }
+    if (p.lock) { ctx.fillStyle = '#fff'; ctx.fillRect(bx + bw2 * LOCK_AT / 100 - 1, byy - 3, 3, 16); }
   }
   if (p.wade) { ctx.fillStyle = stageAt(p.x) === 2 ? 'rgba(60,196,220,0.9)' : 'rgba(58,155,224,0.9)'; ctx.fillRect(px - 60, gy + 2, 120, 22); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(px - 44 + Math.sin(time * 9) * 6, gy + 1, 88, 4); }
   if (state === 'countdown' || (state === 'playing' && R.t < 3 && p.launch <= 0)) { const b = Math.abs(Math.sin(time * 6)) * 10; E('🔻', px, fy - 150 - b, 34); }
@@ -1315,16 +1369,19 @@ function drawHUD() {
   if (pl <= 3) E(MED[pl - 1], m + 22 * U, ry, 34 * U * pp); else txt('' + pl, m + 22 * U, ry + U, 30 * U * pp, '#fff', 'center');
   // stamina
   const low = p.spr && p.stam < 28;
-  E(p.star > 0 ? '⭐' : p.burn > 0 ? '🥵' : low ? '⚠️' : p.draft > 0.4 ? '💨' : '⚡', ix, ry, 26 * U * (p.spr ? 1 + Math.sin(time * 30) * 0.1 : 1));
+  E(p.star > 0 ? '⭐' : p.burn > 0 || p.lock ? '🥵' : low ? '⚠️' : p.draft > 0.4 ? '💨' : '⚡', ix, ry, 26 * U * (p.spr ? 1 + Math.sin(time * 30) * 0.1 : 1));
   const f = p.stam / 100;
   if (f > 0.02) {
     let col = f < 0.28 ? '#ff5a4d' : p.draft > 0.4 ? '#6fe3ff' : '#ffd23f';
     if (low && Math.sin(time * 30) > 0) col = '#fff';
-    if (p.burn > 0) col = Math.sin(time * 20) > 0 ? '#8d8d99' : '#b5b5c0';
+    if (p.burn > 0 || p.lock) col = Math.sin(time * 20) > 0 ? '#8d8d99' : '#b5b5c0'; // FUN: grey while sprint is locked too
     if (p.star > 0) col = 'hsl(' + ((time * 400) % 360 | 0) + ',95%,62%)';
     pill(barX, ry - sh / 2, Math.max(sh, barW * f), sh, col);
     ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(barX + sh / 2, ry - sh / 2 + 3 * U, Math.max(0, barW * f - sh), 4 * U);
   }
+  // FUN: feedback - kick charge strip under the stamina bar (flashes when full); unlock tick at LOCK_AT while sprint is locked
+  if (p.tow > 0.02 && vs === 'playing') pill(barX, ry + sh / 2 + 2 * U, Math.max(6 * U, barW * p.tow), 6 * U, p.tow >= 1 && Math.sin(time * 24) > 0 ? '#fff' : '#35d0ff');
+  if (p.lock) { ctx.fillStyle = '#fff'; ctx.fillRect(barX + barW * LOCK_AT / 100 - 1.5 * U, ry - sh / 2 - 3 * U, 3 * U, sh + 6 * U); }
   // time + combo row
   const tn = Math.floor((R.finT || R.t) * 10 + 1e-6);
   if (tn !== hudTn) { hudTn = tn; const sec = tn % 600; hudTs = Math.floor(tn / 600) + ':' + (sec < 100 ? '0' : '') + Math.floor(sec / 10) + '.' + sec % 10; }
@@ -1362,6 +1419,20 @@ function drawHUD() {
       ctx.globalAlpha = clamp(7 - R.t, 0, 1);
       for (let i = 0; i < 3; i++) { pill(x0 + i * (cw + cg), cy - 21 * cs, cw, 42 * cs, 'rgba(0,0,0,0.55)'); menuChip(i, x0 + i * (cw + cg), cy, cs, '⬆️'); }
       ctx.globalAlpha = 1;
+    }
+  }
+
+  // FUN: feedback - a rival charging a kick BEHIND you (off screen in portrait, behind the camera in first person):
+  // mascot chip at the bottom-left edge, bar fills with r.tow, flashes red during the wind-up, orange while it kicks
+  if (state === 'playing' && !R.demo) {
+    let n = 0; const cy0 = touchMode ? btn.duck[1] - Math.max(btn.duck[2], 52) - 30 * U : H - SAB - 86 * U;
+    for (const r of R.riv) {
+      if (r.i < RK_MIN || r.x >= p.x || !(r.tow > 0.05 || r.wind > 0 || r.kick > 0)) continue;
+      const hot = r.wind > 0, go = r.kick > 0, cx = SAL + 10 * U, cy = cy0 - n * 50 * U, k = hot ? 1 + Math.abs(Math.sin(time * 20)) * 0.12 : 1; n++;
+      pill(cx, cy - 21 * U, 112 * U, 42 * U, hot ? (Math.sin(time * 30) > 0 ? 'rgba(235,45,45,0.92)' : 'rgba(255,255,255,0.92)') : go ? 'rgba(255,140,30,0.9)' : 'rgba(0,0,0,0.5)');
+      E(MASCOT[r.i], cx + 22 * U, cy, 28 * U * k); E(hot ? '⚠️' : '💨', cx + 94 * U, cy, 20 * U);
+      pill(cx + 42 * U, cy - 5 * U, 38 * U, 10 * U, 'rgba(255,255,255,0.28)');
+      pill(cx + 42 * U, cy - 5 * U, Math.max(10 * U, 38 * U * (hot || go ? 1 : r.tow)), 10 * U, hot || go ? '#fff' : '#ffb340');
     }
   }
 
@@ -1491,8 +1562,8 @@ function drawResults() {
     txt(fmt(e.t), x + pw - 44 * PU, ry + PU, 17 * PU, e.me ? '#2b2140' : '#8a7a5a', 'right', null, e.me ? '900' : '600');
   }
   const sy = y + 420 * PU, p = R.p;
-  const stats = [['🥕', p.carrots], ['🔥', p.maxCombo], ['💥', p.hits], ['🚂', p.rides]];
-  for (let i = 0; i < 4; i++) { const sx = x + pw * (i + 0.5) / 4; E(stats[i][0], sx - 16 * PU, sy, 24 * PU); txt('' + stats[i][1], sx + 2 * PU, sy + PU, 18 * PU, '#2b2140', 'left'); }
+  const stats = [['💨', p.kicks], ['🥵', p.burns], ['🔥', p.maxCombo], ['💥', p.hits], ['🚂', p.rides]]; // FUN: kicks and burn-outs replace the carrot count
+  for (let i = 0; i < stats.length; i++) { const sx = x + pw * (i + 0.5) / stats.length; E(stats[i][0], sx - 16 * PU, sy, 24 * PU); txt('' + stats[i][1], sx + 2 * PU, sy + PU, 18 * PU, '#2b2140', 'left'); }
   const byy = y + 468 * PU, bwid = 150 * PU * (1 + Math.sin(time * 5) * 0.04), bh = 46 * PU;
   btn.play[0] = cx; btn.play[1] = byy; btn.play[2] = 90 * PU;
   pill(cx - bwid / 2, byy - bh / 2 + 4 * PU, bwid, bh, '#1f8f3d'); pill(cx - bwid / 2, byy - bh / 2, bwid, bh, '#34c759');

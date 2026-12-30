@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>🏇🏜️🏞️🏖️🛤️🏁</title>
+<title>Em-Oh-Gee Game 🏇🏁</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0b0d16;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 canvas{display:block;position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none}
@@ -5439,7 +5439,7 @@ function drawMountRow(chipTop) {
 }
 function drawMenu() {
   // title: the prompt itself, galloping
-  const n = 6, es = Math.min(86 * U, W / 8.6, H * 0.17), gap = es * 1.24, ty = H * (portrait ? 0.14 : 0.18), x0 = W / 2 - gap * (n - 1) / 2;
+  const n = 6, es = Math.min(86 * U, W / 8.6, H * (portrait ? 0.17 : 0.13)), gap = es * 1.24, ty = H * (portrait ? 0.14 : 0.2), x0 = W / 2 - gap * (n - 1) / 2;
   const pw = gap * (n - 1) + es * 1.8, ph = es * 1.7, px = x0 - es * 0.9, py0 = ty - ph / 2;
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); rr(px + 3 * U, py0 + 7 * U, pw, ph, ph / 2); ctx.fill();
   const tg = ctx.createLinearGradient(0, py0, 0, py0 + ph); tg.addColorStop(0, '#fffdf2'); tg.addColorStop(1, '#ffe9b0');
@@ -5447,6 +5447,8 @@ function drawMenu() {
   ctx.strokeStyle = '#ffb703'; ctx.lineWidth = 5 * U; ctx.stroke();
   ctx.strokeStyle = 'rgba(90,42,10,0.18)'; ctx.lineWidth = 2 * U; ctx.setLineDash([8 * U, 8 * U]); ctx.lineDashOffset = -time * 30;
   ctx.beginPath(); ctx.moveTo(px + ph / 2, py0 + ph - 13 * U); ctx.lineTo(px + pw - ph / 2, py0 + ph - 13 * U); ctx.stroke(); ctx.setLineDash([]);
+  { const fs = Math.min(es * 0.56, py0 * 0.5), ny = py0 * 0.5; ctx.save(); ctx.font = '900 ' + fs + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.22; ctx.strokeStyle = 'rgba(60,28,6,0.85)'; ctx.strokeText('Em-Oh-Gee Game', W / 2, ny); ctx.fillStyle = '#fff6d6'; ctx.fillText('Em-Oh-Gee Game', W / 2, ny); ctx.restore(); }
   const ci = CUP_ICONS[cup.race], icons = ['🏇', ci[0], ci[1], ci[2], ci[3], '🏁'];
   for (let i = 0; i < n; i++) {
     const bo = Math.max(0, Math.sin(time * 3.4 - i * 0.6)) * es * 0.2, x = x0 + i * gap;

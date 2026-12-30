@@ -1,32 +1,51 @@
 # 🏇🏜️🏞️🏖️🛤️🏁
 
-> The whole prompt was: **🎮🏁🏇🏜️🏞️🏖️🛤️**
+> Built from emoji-only prompts. The first one was: 🎮🏁🏇🏜️🏞️🏖️🛤️
 
-A one-file emoji horse race. Start 6th on the grid and gallop through four biomes
-— 🏜️ desert → 🏞️ park → 🏖️ beach → 🛤️ railway — past five rivals (🦊 🐸 🐼 🐯 🐵) to the 🏁.
+A first-person 3D horse race in one file. You sit in the saddle of a dapple grey Arabian, hands on the reins, and race five rivals one level at a time.
 
 ## ▶️ Play
 
-Open `index.html` in a browser. That's it — no build, no install, no network.
+Open `index.html` in a browser. No build, no install, no network.
+
+The original 2D side-scrolling version is kept as `classic.html`.
+
+## 🏆 Cups and levels
+
+Each level is its own short race: countdown, sprint to that level's finish line, then a results card with your place, time and a 🥇🥈🥉 medal. The next level starts when you say so.
+
+| Cup | Levels |
+|---|---|
+| 1 | 🏜️ desert → 🏞️ park → 🏖️ beach → 🛤️ railway |
+| 2 | 🏔️ snow pass → 🌴 jungle → 🌋 volcano → 🌃 city |
+
+Places score 10, 7, 5, 3, 2, 1 points. The best total over a cup's four levels wins its 🏆. Cup 2's levels unlock as you reach them.
+
+## 🫏🦓🐎🦄 Mounts
+
+Pick a donkey, zebra, horse or unicorn on the menu. The choice changes what you see from the saddle, not how fast you go.
+
+🦄✨ The unicorn's horn is magic: it glows as your kick charges and throws sparkles when you kick. It is for show only.
 
 ## 🕹️ Controls
 
 | | ⌨️ Keyboard | 📱 Touch |
 |---|---|---|
-| ⬆️ Jump (hold = higher, again in the air = double jump) | `Space` / `↑` / `W` | 👆 tap anywhere |
-| ⬇️ Duck (fast-fall in the air) | `↓` / `S` | hold ⬇️ button |
-| ⚡ Sprint | hold `→` / `D` / `Shift` | hold ⚡ button |
-| ⏸️ Pause · 🔊 Mute | `P` / `Esc` · `M` | HUD buttons |
-| ▶️ Start / 🔄 Restart | `Space` / `Enter` | tap |
+| ⬆️ Jump (again in the air = double jump) | `Space` / `↑` / `W` | tap anywhere |
+| ⬇️ Duck | `↓` / `S` | hold ⬇️ |
+| ⚡ Sprint | hold `→` / `D` / `Shift` | hold ⚡ |
+| Next level / retry / menu | `Enter` or `N` / `R` / `Esc` | buttons on the results card |
+| Pause / mute | `P` / `M` | ⏸️ / 🔊 |
+| Choose mount / cup | `1`–`4` or `←` `→` / `↑` `↓` | tap |
 
 ## 💡 Tips
 
-- 🚦 Tap sprint right as the lights go 🟢 for a 🚀 start. Jump the lights and you get 🚫 instead.
-- ⚡ Sprinting drains stamina. ⚠️ means nearly empty — run dry and you get 🥵: slow for a moment, and sprint stays locked until the bar is half full again (the white tick).
-- 💨 **Tow and kick.** Behind a rival, let go of sprint: you are pulled along at their pace for free, stamina refills, and the blue strip under the bar charges — quickly behind a fast animal, slowly behind a slow one (behind a slow one, just sprint past). When it flashes, press sprint to kick past — a charged kick is much faster than a plain sprint, and fades as you hold it.
-- 🐯🐵 The tiger and the monkey do the same to you. A chip at the bottom-left fills while one of them sits right behind you, flashes ⚠️, then they kick past. Take the tow and kick back, or sprint clear before they charge. There are no rival kicks in the last stretch before the 🏁 — save some stamina for it.
-- 🥕 Carrots and clean jumps top up stamina a little. A 💥 costs you your charge.
-- 🔥 Every obstacle cleared builds a combo that makes you faster. One 💥 resets it.
-- ⭐ Stars make you unstoppable for a few seconds.
-- 🚂 On the railway, double-jump onto the train roof for a fast ride — duck the signal gantries, and hop back on the next train once you drift off the back.
-- 🏆 Your best time is saved on this device.
+- 🚀 **Start:** press sprint right as the lights go green.
+- 💨 **Tuck and kick:** let go of sprint while close behind a rival. You get pulled along and a kick charges; press sprint again to surge past.
+- 🥵 **Don't burn out:** empty the stamina bar and you slow down, and sprint stays locked until the bar is half full.
+- ⚠️ **Watch the chip:** when a fast rival charges up behind you, a chip at the bottom left fills, flashes, and then they kick.
+- 🚂 **Train and tram:** on the railway and in the city, double-jump onto the roof for a fast ride, and duck the gantries.
+
+## 🔧 Source
+
+`index.html` is generated from the files in `src/` by `build.sh`. Everything is hand-written WebGL2 and procedural: no libraries, images, models or sound files.

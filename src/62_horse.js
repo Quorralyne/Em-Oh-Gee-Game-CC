@@ -416,7 +416,8 @@ uniform mat4 uVP; uniform mat4 uBn[${NBONE}]; uniform vec4 uHair;
 void main(){ SKIN vP=P; vN=mat3(M)*aN; vR=aP; vC=aC; vH=aH; vE=aE; vFog=fogOf(P); gl_Position=uVP*vec4(P,1.); }`;
   const FS = G_TONE + G_LIGHT + `
 in vec3 vP, vN, vR; in vec4 vC, vH; in vec2 vE; in vec4 vFog;
-uniform sampler2D uCoatT; uniform vec3 uCam, uCoat, uPoint, uMane, uFace, uSilk; uniform vec4 uCK, uSock; uniform float uHairPass, uPat; out vec4 o;
+uniform sampler2D uCoatT; uniform vec3 uCam, uCoat, uPoint, uMane, uFace, uSilk; uniform vec4 uCK, uSock, uHornL, uHornE; uniform float uHairPass, uPat; out vec4 o;
+vec3 hornLight(vec3 P, vec3 n, float wrap){ if(uHornL.w<=0.) return vec3(0.); vec3 L=uHornL.xyz-P; float d2=dot(L,L); return vec3(1.,.90,.80)*(uHornL.w*mix(max(dot(n,L*inversesqrt(d2)),0.),1.,wrap)/((1.+d2*7.)*uExp)); }
 void main(){
   vec3 V=normalize(uCam-vP), c; float a=1.;
   if(vE.x>1.5&&vE.x<2.5){
@@ -430,7 +431,7 @@ void main(){
     vec3 alb=uMane*(.5+.6*vC.r)*(.75+.5*st2);
     if(uPat>1.5&&uPat<2.5) alb=mix(uMane,uCoat*.92,step(.5,vC.r))*(.8+.4*st2);
     vec3 amb=uAmbS*.65+uAmbG*.35;
-    c=alb*(uSunC*dif*.55+amb+localLight(vP,vec3(0.,1.,0.)))+uSunC*(alb*2.+.012)*pow(sqrt(max(1.-th*th,0.)),50.)*.5*st;
+    c=alb*(uSunC*dif*.55+amb+localLight(vP,vec3(0.,1.,0.))+hornLight(vP,T,.8))+uSunC*(alb*2.+.012)*pow(sqrt(max(1.-th*th,0.)),50.)*.5*st;
   } else {
     vec3 n=normalize(vN), alb; float gl, coat=0.;
     if(vE.x>.5&&vE.x<1.5){
@@ -463,12 +464,20 @@ void main(){
     } else { alb=vC.rgb; gl=vC.a; if(vE.x>2.5) alb*=uSilk; }
     float nl=dot(n,uSun);
     vec3 amb=mix(uAmbG,uAmbS,n.y*.5+.5)*(.55+.45*smoothstep(-.9,.3,n.y+(vR.y-.9)*.5*coat));
-    c=alb*(uSunC*max(mix(nl,(nl+.18)/1.18,coat),0.)+amb+localLight(vP,n));
+    c=alb*(uSunC*max(mix(nl,(nl+.18)/1.18,coat),0.)+amb+localLight(vP,n)+hornLight(vP,n,.3));
     vec3 Hh=normalize(V+uSun); float nh=max(dot(n,Hh),0.);
     float fr=pow(1.-max(dot(n,V),0.),4.);
     c+=uSunC*(pow(nh,mix(10.,180.,gl))*gl*(.2+1.3*gl)+coat*pow(nh,7.)*.045)*step(0.,nl);
     c+=amb*fr*(.12+1.2*gl);
     if(uPat>2.5&&coat>.5) c+=uSunC*pow(nh,22.)*.16*step(0.,nl)+amb*fr*vec3(.36,.3,.46);
+    if(uHornE.w>.5&&coat<.5&&vE.x<.5&&vH.w>.5){
+      float hv=vH.x, tm=uHornE.z, lv=uHornE.y;
+      float band=.5+.5*cos(vH.y), run=.5+.5*sin(hv*11.-tm*2.6), tw=pow(.5+.5*sin(vH.y*1.5+tm*1.9+hv*23.),6.);
+      float fill=smoothstep(uHornE.x+.04,uHornE.x-.16,hv)*step(.02,uHornE.x), front=exp(-pow((hv-uHornE.x)*9.,2.))*step(.02,uHornE.x)*(1.-step(.995,uHornE.x));
+      vec3 hc=mix(vec3(1.,.83,.56),vec3(.86,.82,1.),clamp(hv*1.1-.15+.2*sin(tm*.8+hv*4.),0.,1.));
+      float g=band*band, em=g*(.22+.9*lv*(.55+.45*run))+tw*(.25+.6*lv)+fill*(.25+.5*g)*(.3+lv)+front*.8+fr*(.12+.3*lv);
+      c=c*mix(vec3(1.),vec3(.95,.70,.34),g*(.55+.3*min(lv,1.)))+mix(hc,vec3(1.),clamp(em*.16,0.,.5))*min(em,1.3)*(.72/uExp);
+    }
   }
   c=mix(c,vFog.rgb,vFog.a);
   o=vec4(tonemap(c),uHairPass<.5?bloomW(c):a);
@@ -811,9 +820,12 @@ function emitTailLong() {
     emitLock(null, root, [Math.cos(a) * 0.35, 0.25 + Math.sin(a) * 0.3, -1], lerp(0.72, 1.12, r()) * (0.75 + 0.25 * t), 12, 0.04 + 0.035 * r(), [0, -0.30, 0.012], 0, v3n([Math.cos(a) * 0.1 + (r() - 0.5) * 0.1, -0.2 + Math.sin(a) * 0.09 + (r() - 0.5) * 0.09, -1]), 1, r, true); }
 }
 function emitHorn(S) {
-  const c = hp(0.088, 0.0), root = sdfCast(S, [0, c[1] + HNN[1] * 0.3, c[2] + HNN[2] * 0.3], c), d = v3n([0, HNN[1] - HAX[1] * 0.42, HNN[2] - HAX[2] * 0.42]), e2 = v3x(d, [1, 0, 0]), Lh = 0.46;
+  const c = hp(0.088, 0.0), root = sdfCast(S, [0, c[1] + HNN[1] * 0.3, c[2] + HNN[2] * 0.3], c), d = v3n([0, HNN[1] - HAX[1] * 0.42, HNN[2] - HAX[2] * 0.42]), e2 = v3x(d, [1, 0, 0]), Lh = 0.46, hb0 = HG.nv;
   emitSurf(20, 72, (u, v) => { const th = u * 6.2831853, R = (0.027 * Math.pow(1 - v, 0.8) + 0.0014) * (1 - 0.26 * Math.pow(0.5 + 0.5 * Math.cos(2 * th - 6.2831853 * 6 * v), 2)), h = v * Lh - 0.014, cs = Math.cos(th) * R, sn = Math.sin(th) * R;
     const ax = root[0] + d[0] * h, ay = root[1] + d[1] * h, az = root[2] + d[2] * h; return [ax + cs, ay + e2[1] * sn, az + e2[2] * sn, ax, ay, az]; }, [0, 0.66, 0.56, 0.40, 0.7], B_HD);
+  // tag the horn for its glow (66_unicorn.js): aH = (height 0..1, spiral phase, 0, 1)
+  for (let j = 0, o = hb0 * HVS + 20; j <= 72; j++) for (let i = 0; i <= 20; i++, o += HVS) { const v = j / 72; HG.v[o] = v; HG.v[o + 1] = 2 * (i / 20) * 6.2831853 - 6.2831853 * 6 * v; HG.v[o + 2] = 0; HG.v[o + 3] = 1; }
+  HORN.root[0] = root[0]; HORN.root[1] = root[1] - d[1] * 0.014; HORN.root[2] = root[2] - d[2] * 0.014; HORN.dir[0] = d[0]; HORN.dir[1] = d[1]; HORN.dir[2] = d[2]; HORN.len = Lh;
 }
 function buildMount(name) {
   const sp = MSPEC[name]; if (sp.rg || !HG.v) return sp;

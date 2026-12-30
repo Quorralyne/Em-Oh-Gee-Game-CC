@@ -202,6 +202,6 @@ window.__game = {
   get ready() { return ready; }, get glError() { return (glOK ? '' : 'no webgl2 ') + glErr + shaderLog.join('\n'); },
   get stats() { return { draws: stats.draws, tris: Math.round(stats.tris), jsMs: stats.jsAvg, w: FB.w, h: FB.h, msaa: FB.ms, scale: RSC, bakeMs: bake.ms, verts: MB.n, meshes: Object.fromEntries(Object.entries(MESH).map(([k, v]) => [k, v.count / 3 | 0])), props: Object.fromEntries(Object.entries(PROPI).map(([k, v]) => [k, v.hi - v.lo])) }; },
   lockQuality(q) { qFixed = 1; quality = q; resize(); }, _tick(dt) { step(dt); }, _cam: cam, _gl: gl,
-  get _r() { return R; }, _inp: inp, get _btn() { return btn; }
+  get _r() { return R; }, _horn: HORN, _inp: inp, get _btn() { return btn; }
 };
 cupApi(window.__game);

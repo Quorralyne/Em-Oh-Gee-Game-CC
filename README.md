@@ -25,6 +25,8 @@ Places score 10, 7, 5, 3, 2, 1 points. The best total over a cup's four levels w
 
 Pick a donkey, zebra, horse or unicorn on the menu. The choice changes what you see from the saddle, not how fast you go.
 
+🦄✨ The unicorn's horn is magic: it glows as your kick charges and throws sparkles when you kick. It is for show only.
+
 ## 🕹️ Controls
 
 | | ⌨️ Keyboard | 📱 Touch |

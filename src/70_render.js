@@ -217,6 +217,7 @@ const PART_FS = G_TONE + `in vec2 vQ; in vec4 vC; in float vK; in vec4 vFog; uni
 void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float f=1.-r;
   if(vK<.5){ vec3 c=vC.rgb*(uSunC*(.06+.30*max(uSun.y,0.))+uAmbS*.8); c=mix(c,vFog.rgb,vFog.a); float a=vC.a*f*f*(1.-vFog.a); o=vec4(tonemap(c)*a,a); }
   else if(vK<1.5){ float a=vC.a*f*f; o=vec4(vC.rgb*a*1.6,0.); }
+  else if(vK>3.5){ vec2 q=abs(vQ); float a=vC.a*f*(exp(-q.x*q.y*150.)*f*.9+exp(-r*30.)*1.6); o=vec4(vC.rgb*a,0.); }
   else { vec3 c=vC.rgb*(uSunC*.3+uAmbS*1.2+ (vK>2.5?uSunC*.5:vec3(0.))); float a=vC.a*smoothstep(0.,.3,f); o=vec4(tonemap(c)*a,a); }
 }`;
 const DOWN_FS = `in vec2 vUV; uniform sampler2D uT; uniform vec2 uPx; out vec4 o;
@@ -246,7 +247,7 @@ void main(){
 
 // ───────────────────────── GPU resources ─────────────────────────
 const PR = {};
-let terrVAO = null, terrN = 0, skyVAO = null, skyN = 0, quadVAO = null, partVAO = null, partBuf = null, partData = new Float32Array(NP * 9);
+let terrVAO = null, terrN = 0, skyVAO = null, skyN = 0, quadVAO = null, partVAO = null, partBuf = null, partData = new Float32Array((NP + 3 + HORN_NS) * 9);
 const FB = { w: 0, h: 0, ms: 0, scene: null, sceneTex: null, ds: null, msFbo: null, msC: null, msD: null, b: [] };
 let msaaWanted = 0;
 const PROPI = {}; // instanced scenery
@@ -441,7 +442,7 @@ function updateCamera(dt) {
   const px = plLat, py = p.y * SYM, pz = -p.x * SXM;
   const air = clamp(py / 0.5, 0, 1), sp = clamp(p.speed / 430, 0, 1.4), st = p.stumble > 0 ? Math.min(1, p.stumble * 3) : 0;
   // first-person rig: the eye rides on the horse's back
-  poseHorse(boneBuf[5], px, py, pz, p, cam.mode < 0.3, time, 7.7); horseEye(boneBuf[5], cam.duckK, eyeV);
+  poseHorse(boneBuf[5], px, py, pz, p, cam.mode < 0.3, time, 7.7); horseEye(boneBuf[5], cam.duckK, eyeV); hornUpdate(dt, p, boneBuf[5]);
   const k = cam.duckK, ex = eyeV[0], ey = eyeV[1], ez = eyeV[2];
   const base = portrait ? -0.19 : -0.19;
   const pt = base + clamp(p.vy * 0.00012, -0.11, 0.06) * (p.onG || p.onT ? 0 : 1) + k * 0.075 - st * 0.05 + 0.006 * Math.sin(p.ph + 2.4) * sp;
@@ -563,7 +564,7 @@ function render3D(dt) {
   // ── horses (skinned) ──
   let u = useP(PR.horse); setCommon(u); gl.bindVertexArray(hVAO); bindTex(4, texCoat); gl.uniform1i(u.uCoatT, 4); gl.uniform1f(u.uHairPass, 0);
   const nh = [], HD = window.__hd;
-  const horse = (buf, ci, silk, rg) => { gl.uniformMatrix4fv(u.uBn, false, buf); gl.uniform4fv(u.uHair, buf.hair); setCoat(u, ci, silk); drawH(rg); };
+  const horse = (buf, ci, silk, rg) => { hornUniforms(u, ci === 5); gl.uniformMatrix4fv(u.uBn, false, buf); gl.uniform4fv(u.uHair, buf.hair); setCoat(u, ci, silk); drawH(rg); };
   if (HD && HD.list) {
     HD.list.forEach((h, i) => { const b = dbgBuf[i] || (dbgBuf[i] = new Float32Array(NBONE * 16)); h.duckK = h.duck || 0;
       poseHorse(b, plLat + h.x, h.y || 0, pz + h.z, h, !!h.fp, h.t != null ? h.t : time, h.seed || 1); horse(b, h.coat == null ? 5 : h.coat, h.coat == null || h.coat === 5 ? MYSILK : SILK[h.coat], HM[h.lod ? 'lo' : 'hi'][h.fp ? 'fp' : 'all']);
@@ -629,7 +630,7 @@ function render3D(dt) {
   }
   gl.disable(gl.POLYGON_OFFSET_FILL); gl.enable(gl.BLEND); gl.colorMask(true, true, true, false);
   // ── the mount's mane, soft-edged (first person) ──
-  if (fpView || (HD && HD.list)) { u = useP(PR.horse); gl.uniform1f(u.uHairPass, 1); gl.bindVertexArray(hVAO);
+  if (fpView || (HD && HD.list)) { u = useP(PR.horse); gl.uniform1f(u.uHairPass, 1); gl.bindVertexArray(hVAO); hornUniforms(u, true);
     if (HD && HD.list) HD.list.forEach((h, i) => { if (h.fp) { gl.uniformMatrix4fv(u.uBn, false, dbgBuf[i]); gl.uniform4fv(u.uHair, dbgBuf[i].hair); setCoat(u, 5, MYSILK); drawH(HM.hi.mane); } });
     else { gl.uniformMatrix4fv(u.uBn, false, boneBuf[5]); gl.uniform4fv(u.uHair, boneBuf[5].hair); setCoat(u, 5, MYSILK); drawH(HM.hi.mane); } }
   if (curStage === 3) drawTrainFx(dt, trZ, trainVis);
@@ -640,6 +641,7 @@ function render3D(dt) {
     partData[o] = q.x; partData[o + 1] = q.y; partData[o + 2] = q.z; partData[o + 3] = q.size; partData[o + 4] = q.r; partData[o + 5] = q.g; partData[o + 6] = q.b;
     partData[o + 7] = q.al * (q.k === 0 ? Math.min(1, f * 1.6) * Math.min(1, (1 - f) * 8) : Math.min(1, f * 3)); partData[o + 8] = q.k; n++;
   }
+  if (!(HD && HD.list)) n += hornHalo(partData, n * 9);
   if (n) {
     u = useP(PR.part); setCommon(u); gl.uniform3f(u.uR, mCamR[0], mCamR[1], mCamR[2]); gl.uniform3f(u.uU, mCamR[4], mCamR[5], mCamR[6]);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

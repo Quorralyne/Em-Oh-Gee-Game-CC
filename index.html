@@ -3368,7 +3368,8 @@ uniform mat4 uVP; uniform mat4 uBn[${NBONE}]; uniform vec4 uHair;
 void main(){ SKIN vP=P; vN=mat3(M)*aN; vR=aP; vC=aC; vH=aH; vE=aE; vFog=fogOf(P); gl_Position=uVP*vec4(P,1.); }`;
   const FS = G_TONE + G_LIGHT + `
 in vec3 vP, vN, vR; in vec4 vC, vH; in vec2 vE; in vec4 vFog;
-uniform sampler2D uCoatT; uniform vec3 uCam, uCoat, uPoint, uMane, uFace, uSilk; uniform vec4 uCK, uSock; uniform float uHairPass, uPat; out vec4 o;
+uniform sampler2D uCoatT; uniform vec3 uCam, uCoat, uPoint, uMane, uFace, uSilk; uniform vec4 uCK, uSock, uHornL, uHornE; uniform float uHairPass, uPat; out vec4 o;
+vec3 hornLight(vec3 P, vec3 n, float wrap){ if(uHornL.w<=0.) return vec3(0.); vec3 L=uHornL.xyz-P; float d2=dot(L,L); return vec3(1.,.90,.80)*(uHornL.w*mix(max(dot(n,L*inversesqrt(d2)),0.),1.,wrap)/((1.+d2*7.)*uExp)); }
 void main(){
   vec3 V=normalize(uCam-vP), c; float a=1.;
   if(vE.x>1.5&&vE.x<2.5){
@@ -3382,7 +3383,7 @@ void main(){
     vec3 alb=uMane*(.5+.6*vC.r)*(.75+.5*st2);
     if(uPat>1.5&&uPat<2.5) alb=mix(uMane,uCoat*.92,step(.5,vC.r))*(.8+.4*st2);
     vec3 amb=uAmbS*.65+uAmbG*.35;
-    c=alb*(uSunC*dif*.55+amb+localLight(vP,vec3(0.,1.,0.)))+uSunC*(alb*2.+.012)*pow(sqrt(max(1.-th*th,0.)),50.)*.5*st;
+    c=alb*(uSunC*dif*.55+amb+localLight(vP,vec3(0.,1.,0.))+hornLight(vP,T,.8))+uSunC*(alb*2.+.012)*pow(sqrt(max(1.-th*th,0.)),50.)*.5*st;
   } else {
     vec3 n=normalize(vN), alb; float gl, coat=0.;
     if(vE.x>.5&&vE.x<1.5){
@@ -3415,12 +3416,20 @@ void main(){
     } else { alb=vC.rgb; gl=vC.a; if(vE.x>2.5) alb*=uSilk; }
     float nl=dot(n,uSun);
     vec3 amb=mix(uAmbG,uAmbS,n.y*.5+.5)*(.55+.45*smoothstep(-.9,.3,n.y+(vR.y-.9)*.5*coat));
-    c=alb*(uSunC*max(mix(nl,(nl+.18)/1.18,coat),0.)+amb+localLight(vP,n));
+    c=alb*(uSunC*max(mix(nl,(nl+.18)/1.18,coat),0.)+amb+localLight(vP,n)+hornLight(vP,n,.3));
     vec3 Hh=normalize(V+uSun); float nh=max(dot(n,Hh),0.);
     float fr=pow(1.-max(dot(n,V),0.),4.);
     c+=uSunC*(pow(nh,mix(10.,180.,gl))*gl*(.2+1.3*gl)+coat*pow(nh,7.)*.045)*step(0.,nl);
     c+=amb*fr*(.12+1.2*gl);
     if(uPat>2.5&&coat>.5) c+=uSunC*pow(nh,22.)*.16*step(0.,nl)+amb*fr*vec3(.36,.3,.46);
+    if(uHornE.w>.5&&coat<.5&&vE.x<.5&&vH.w>.5){
+      float hv=vH.x, tm=uHornE.z, lv=uHornE.y;
+      float band=.5+.5*cos(vH.y), run=.5+.5*sin(hv*11.-tm*2.6), tw=pow(.5+.5*sin(vH.y*1.5+tm*1.9+hv*23.),6.);
+      float fill=smoothstep(uHornE.x+.04,uHornE.x-.16,hv)*step(.02,uHornE.x), front=exp(-pow((hv-uHornE.x)*9.,2.))*step(.02,uHornE.x)*(1.-step(.995,uHornE.x));
+      vec3 hc=mix(vec3(1.,.83,.56),vec3(.86,.82,1.),clamp(hv*1.1-.15+.2*sin(tm*.8+hv*4.),0.,1.));
+      float g=band*band, em=g*(.22+.9*lv*(.55+.45*run))+tw*(.25+.6*lv)+fill*(.25+.5*g)*(.3+lv)+front*.8+fr*(.12+.3*lv);
+      c=c*mix(vec3(1.),vec3(.95,.70,.34),g*(.55+.3*min(lv,1.)))+mix(hc,vec3(1.),clamp(em*.16,0.,.5))*min(em,1.3)*(.72/uExp);
+    }
   }
   c=mix(c,vFog.rgb,vFog.a);
   o=vec4(tonemap(c),uHairPass<.5?bloomW(c):a);
@@ -3763,9 +3772,12 @@ function emitTailLong() {
     emitLock(null, root, [Math.cos(a) * 0.35, 0.25 + Math.sin(a) * 0.3, -1], lerp(0.72, 1.12, r()) * (0.75 + 0.25 * t), 12, 0.04 + 0.035 * r(), [0, -0.30, 0.012], 0, v3n([Math.cos(a) * 0.1 + (r() - 0.5) * 0.1, -0.2 + Math.sin(a) * 0.09 + (r() - 0.5) * 0.09, -1]), 1, r, true); }
 }
 function emitHorn(S) {
-  const c = hp(0.088, 0.0), root = sdfCast(S, [0, c[1] + HNN[1] * 0.3, c[2] + HNN[2] * 0.3], c), d = v3n([0, HNN[1] - HAX[1] * 0.42, HNN[2] - HAX[2] * 0.42]), e2 = v3x(d, [1, 0, 0]), Lh = 0.46;
+  const c = hp(0.088, 0.0), root = sdfCast(S, [0, c[1] + HNN[1] * 0.3, c[2] + HNN[2] * 0.3], c), d = v3n([0, HNN[1] - HAX[1] * 0.42, HNN[2] - HAX[2] * 0.42]), e2 = v3x(d, [1, 0, 0]), Lh = 0.46, hb0 = HG.nv;
   emitSurf(20, 72, (u, v) => { const th = u * 6.2831853, R = (0.027 * Math.pow(1 - v, 0.8) + 0.0014) * (1 - 0.26 * Math.pow(0.5 + 0.5 * Math.cos(2 * th - 6.2831853 * 6 * v), 2)), h = v * Lh - 0.014, cs = Math.cos(th) * R, sn = Math.sin(th) * R;
     const ax = root[0] + d[0] * h, ay = root[1] + d[1] * h, az = root[2] + d[2] * h; return [ax + cs, ay + e2[1] * sn, az + e2[2] * sn, ax, ay, az]; }, [0, 0.66, 0.56, 0.40, 0.7], B_HD);
+  // tag the horn for its glow (66_unicorn.js): aH = (height 0..1, spiral phase, 0, 1)
+  for (let j = 0, o = hb0 * HVS + 20; j <= 72; j++) for (let i = 0; i <= 20; i++, o += HVS) { const v = j / 72; HG.v[o] = v; HG.v[o + 1] = 2 * (i / 20) * 6.2831853 - 6.2831853 * 6 * v; HG.v[o + 2] = 0; HG.v[o + 3] = 1; }
+  HORN.root[0] = root[0]; HORN.root[1] = root[1] - d[1] * 0.014; HORN.root[2] = root[2] - d[2] * 0.014; HORN.dir[0] = d[0]; HORN.dir[1] = d[1]; HORN.dir[2] = d[2]; HORN.len = Lh;
 }
 function buildMount(name) {
   const sp = MSPEC[name]; if (sp.rg || !HG.v) return sp;
@@ -4413,6 +4425,82 @@ function venueDraw(pass, dt) {
                                delete the old arch line:  const fz = -TOTAL * SXM; if (fz > zFar && fz < zNear + 5) drawList.push([MESH.finish, 0, 0, fz, 0, 1]);
    70_render.js shadowPass() : just before "for (const pass of [PR.shInst, PR.shFol])"   add   venueDraw(1, 0);
 */
+// ───────────────────────── the unicorn's horn: glow, light and sparkles (looks only) ─────────────────────────
+// Reads R.p.tow / kick / kickT / lock / spr and never writes to the simulation. Everything here is preallocated:
+// hornUpdate() runs once a frame from updateCamera(), hornUniforms() feeds the horse program, hornHalo() appends
+// its billboards (three halo quads and the sparkles, particle kind 4) to the particle batch that 70_render.js draws.
+// The sparkles live in their own small fixed pool (HORN_NS) rather than the shared world-space ring: they are kept
+// relative to the rider along the track, so they stream back past the camera at the same pace however the pace changes.
+// The horn's vertices carry aH = (height along the horn 0..1, spiral phase, 0, 1): see emitHorn() in 62_horse.js.
+const HORN = { root: [0, 2.2, 1.2], dir: [0, 1, 0], len: 0.46,     // model space (head bone), set by emitHorn()
+  on: false, tip: [0, 0, 0], mid: [0, 0, 0], base: [0, 0, 0],      // world space this frame
+  lv: 0.15, ch: 0, fl: 0, dim: 0, kick: false,                     // smoothed glow level, charge, kick flare, lock dim
+  eT: 0, mT: 0, prev: new Int8Array(8), S: null, si: 0, pz: 0,
+  L: new Float32Array(4), E: new Float32Array(4), Z: new Float32Array(4) };
+const HORN_GOLD = [1.0, 0.78, 0.36], HORN_PEARL = [1.0, 0.97, 0.93], HORN_VIOLET = [0.74, 0.62, 1.0], HORN_SILVER = [0.86, 0.90, 1.0];
+const HORN_COLS = [HORN_PEARL, HORN_GOLD, HORN_GOLD, HORN_SILVER, HORN_GOLD, HORN_VIOLET];
+const HORN_NS = 56, HORN_SS = 12; // sparkle: x, y, z (z relative to the rider), vx, vy, vz, life, max, size, colour, alpha, lift
+HORN.S = new Float32Array(HORN_NS * HORN_SS);
+// the sparkles draw from their own little generator, never Math.random: the simulation's random stream (rival stumbles,
+// the next race's seed) is then exactly the same whichever mount is ridden
+let hornSeed = 0x2545F491;
+function hornRnd() { hornSeed ^= hornSeed << 13; hornSeed ^= hornSeed >>> 17; hornSeed ^= hornSeed << 5; return (hornSeed >>> 0) / 4294967296; }
+function hornSpark(kind) {
+  // kind 0: kick trail (streams back past the rider) · 1: burst (passing a rival) · 2: slow mote (full charge)
+  const H = HORN, S = H.S, o = H.si * HORN_SS, T = H.tip, a = hornRnd() * 6.2832; H.si = (H.si + 1) % HORN_NS;
+  S[o + 9] = (hornRnd() * 6) | 0;
+  if (kind === 2) { S[o] = T[0] + (hornRnd() - 0.5) * 0.05; S[o + 1] = T[1] + (hornRnd() - 0.5) * 0.04; S[o + 2] = T[2] - H.pz;
+    S[o + 3] = Math.cos(a) * 0.16; S[o + 4] = 0.10 + hornRnd() * 0.22; S[o + 5] = 0.25 + hornRnd() * 0.45; S[o + 6] = S[o + 7] = 1.3 + hornRnd() * 0.8; S[o + 8] = 0.028 + hornRnd() * 0.02; S[o + 10] = 0.9; S[o + 11] = 0.12;
+  } else { const b = kind === 1, s = b ? 0.7 + hornRnd() * 1.5 : 0.25 + hornRnd() * 0.8, sx = Math.cos(a) * s;
+    const j = b ? 0.22 : 0.06; S[o] = T[0] + (hornRnd() - 0.5) * j; S[o + 1] = T[1] + (hornRnd() - 0.5) * j; S[o + 2] = T[2] - H.pz + hornRnd() * (b ? 0.3 : 0.1);
+    S[o + 3] = sx + (sx < 0 ? -0.22 : 0.22); S[o + 4] = Math.sin(a) * s * 0.6 + 0.35; S[o + 5] = b ? 0.6 + hornRnd() * 2.6 : 1.1 + hornRnd() * 1.5;
+    S[o + 6] = S[o + 7] = 0.8 + hornRnd() * 0.6; S[o + 8] = b ? 0.075 + hornRnd() * 0.06 : 0.055 + hornRnd() * 0.055; S[o + 10] = 1.0; S[o + 11] = -0.5; }
+}
+function hornUpdate(dt, p, buf) {
+  const H = HORN; H.on = MT.name === 'unicorn' && !!buf.B;
+  if (!H.on) { H.L[3] = 0; H.E[3] = 0; return; }
+  const M = buf.B[B_HD], r = H.root, d = H.dir, l = H.len;
+  xfP(M, r[0], r[1], r[2], H.base); xfP(M, r[0] + d[0] * l * 0.55, r[1] + d[1] * l * 0.55, r[2] + d[2] * l * 0.55, H.mid); xfP(M, r[0] + d[0] * l * 0.97, r[1] + d[1] * l * 0.97, r[2] + d[2] * l * 0.97, H.tip);
+  const racing = state === 'playing' || state === 'finishing' || state === 'countdown' || state === 'paused';
+  const tow = racing ? clamp(p.tow, 0, 1) : 0, kick = racing && p.spr && p.kick > 0.02 && p.kickT < KICK_FADE + 0.3, full = tow >= 0.999 && !p.spr;
+  H.kick = kick;
+  H.ch += ((kick ? Math.max(tow, 0.55) : tow) - H.ch) * Math.min(1, dt * 9);
+  H.dim += ((racing && p.lock ? 1 : 0) - H.dim) * Math.min(1, dt * 4);
+  H.fl = kick ? Math.exp(-p.kickT * 3.2) : H.fl * Math.exp(-dt * 6);
+  let t = 0.16 + 0.03 * Math.sin(time * 1.7) + 0.62 * tow;                       // idle shimmer, brighter with the charge
+  if (full) t += 0.10 + 0.10 * Math.sin(time * 4.2);                              // a gentle pulse when the charge is full
+  if (kick) t = 1.0 + 0.45 * p.kick + 0.9 * H.fl;                                 // the kick: a flare, then a strong steady light
+  t *= 1 - 0.72 * H.dim;                                                          // sprint locked: nearly out
+  H.lv += (t - H.lv) * Math.min(1, dt * (t > H.lv ? 14 : 5));
+  H.L[0] = H.mid[0]; H.L[1] = H.mid[1]; H.L[2] = H.mid[2]; H.L[3] = Math.min(0.85, Math.max(0, H.lv - 0.2) * 0.6);
+  H.E[0] = H.ch; H.E[1] = H.lv; H.E[2] = time % 628.318; H.E[3] = 1;
+  // sparkles: stepped here, in step with the picture (frozen while paused, cleared outside a race)
+  H.pz = -p.x * SXM;
+  if (state === 'paused') return;
+  const S = H.S, live = state === 'playing' || state === 'finishing';
+  for (let o = 0; o < HORN_NS * HORN_SS; o += HORN_SS) { if (S[o + 6] <= 0) continue; S[o + 6] = live ? S[o + 6] - dt : 0;
+    S[o] += S[o + 3] * dt; S[o + 1] += S[o + 4] * dt; S[o + 2] += S[o + 5] * dt; S[o + 4] += S[o + 11] * dt; S[o + 5] += 1.2 * dt; }
+  if (!live) { H.eT = H.mT = 0; for (let i = 0; i < R.riv.length; i++) { const rv = R.riv[i]; H.prev[rv.i] = rv.x > p.x ? 1 : 0; } return; }
+  if (kick) { H.eT += dt * (30 + 20 * p.kick + 34 * H.fl); let g = 0; while (H.eT >= 1 && g++ < 3) { H.eT -= 1; hornSpark(0); } if (H.eT > 1) H.eT = 0; } else H.eT = 0;
+  if (full && H.dim < 0.1) { H.mT += dt * 4; if (H.mT >= 1) { H.mT = 0; hornSpark(2); } }
+  for (let j = 0; j < R.riv.length; j++) { const rv = R.riv[j], ah = rv.x > p.x ? 1 : 0; if (kick && H.prev[rv.i] === 1 && !ah) for (let i = 0; i < 10; i++) hornSpark(1); H.prev[rv.i] = ah; }
+}
+// horse program uniforms: the glow for the player's unicorn, nothing for everyone else
+function hornUniforms(u, mine) { const on = mine && HORN.on; gl.uniform4fv(u.uHornL, on ? HORN.L : HORN.Z); gl.uniform4fv(u.uHornE, on ? HORN.E : HORN.Z); }
+// soft additive halo billboards appended to the particle batch (o = float offset); returns the number added
+function hornPut(D, o, P, s, c, a) { D[o] = P[0]; D[o + 1] = P[1]; D[o + 2] = P[2]; D[o + 3] = s; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = a; D[o + 8] = 1; }
+function hornHalo(D, o) {
+  const H = HORN; if (!H.on) return 0;
+  const lv = H.lv, pu = 0.9 + 0.1 * Math.sin(time * 7.3), k = fpView ? 1 : 2.2;
+  hornPut(D, o, H.tip, (0.02 + 0.012 * lv + 0.02 * H.fl) * k, HORN_PEARL, Math.min(0.75, (0.22 + 0.28 * lv) * pu));
+  hornPut(D, o + 9, H.mid, (0.075 + 0.05 * lv + 0.12 * H.fl) * k, HORN_VIOLET, Math.min(0.3, 0.03 + 0.10 * lv + 0.08 * H.fl));
+  hornPut(D, o + 18, H.tip, (0.05 + 0.04 * lv + 0.10 * H.fl) * k, HORN_PEARL, Math.min(0.9, (0.3 + 0.35 * lv) * pu)); D[o + 26] = 4; // a four-point glint
+  let n = 3; const S = H.S; o += 27;
+  for (let q = 0, i = 0; q < HORN_NS * HORN_SS; q += HORN_SS, i++) { const l = S[q + 6]; if (l <= 0) continue; const f = l / S[q + 7], c = HORN_COLS[S[q + 9]];
+    D[o] = S[q]; D[o + 1] = S[q + 1]; D[o + 2] = S[q + 2] + H.pz; D[o + 3] = S[q + 8] * (0.6 + 0.4 * f) * Math.min(1, 0.25 + (1 - f) * 5); D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2];
+    D[o + 7] = S[q + 10] * Math.min(1, f * 2.2) * Math.min(1, (1 - f) * 12) * clamp((cam.z - D[o + 2] - 0.12) * 2.2, 0, 1) * (0.55 + 0.45 * Math.sin(l * 27 + i * 1.7)); D[o + 8] = 4; o += 9; n++; }
+  return n;
+}
 // ───────────────────────── run-time shaders ─────────────────────────
 // live clouds: cover threshold, scale, edge softness · lit / shaded colour
 Object.assign(BIO[0], { cl: [0.50, 0.8, 0.17, 0], clL: [3.0, 1.45, 0.62], clS: [0.50, 0.27, 0.32] }); Object.assign(BIO[1], { cl: [0.515, 1.6, 0.075, 0], clL: [2.5, 2.5, 2.5], clS: [0.62, 0.70, 0.86] });
@@ -4632,6 +4720,7 @@ const PART_FS = G_TONE + `in vec2 vQ; in vec4 vC; in float vK; in vec4 vFog; uni
 void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float f=1.-r;
   if(vK<.5){ vec3 c=vC.rgb*(uSunC*(.06+.30*max(uSun.y,0.))+uAmbS*.8); c=mix(c,vFog.rgb,vFog.a); float a=vC.a*f*f*(1.-vFog.a); o=vec4(tonemap(c)*a,a); }
   else if(vK<1.5){ float a=vC.a*f*f; o=vec4(vC.rgb*a*1.6,0.); }
+  else if(vK>3.5){ vec2 q=abs(vQ); float a=vC.a*f*(exp(-q.x*q.y*150.)*f*.9+exp(-r*30.)*1.6); o=vec4(vC.rgb*a,0.); }
   else { vec3 c=vC.rgb*(uSunC*.3+uAmbS*1.2+ (vK>2.5?uSunC*.5:vec3(0.))); float a=vC.a*smoothstep(0.,.3,f); o=vec4(tonemap(c)*a,a); }
 }`;
 const DOWN_FS = `in vec2 vUV; uniform sampler2D uT; uniform vec2 uPx; out vec4 o;
@@ -4661,7 +4750,7 @@ void main(){
 
 // ───────────────────────── GPU resources ─────────────────────────
 const PR = {};
-let terrVAO = null, terrN = 0, skyVAO = null, skyN = 0, quadVAO = null, partVAO = null, partBuf = null, partData = new Float32Array(NP * 9);
+let terrVAO = null, terrN = 0, skyVAO = null, skyN = 0, quadVAO = null, partVAO = null, partBuf = null, partData = new Float32Array((NP + 3 + HORN_NS) * 9);
 const FB = { w: 0, h: 0, ms: 0, scene: null, sceneTex: null, ds: null, msFbo: null, msC: null, msD: null, b: [] };
 let msaaWanted = 0;
 const PROPI = {}; // instanced scenery
@@ -4856,7 +4945,7 @@ function updateCamera(dt) {
   const px = plLat, py = p.y * SYM, pz = -p.x * SXM;
   const air = clamp(py / 0.5, 0, 1), sp = clamp(p.speed / 430, 0, 1.4), st = p.stumble > 0 ? Math.min(1, p.stumble * 3) : 0;
   // first-person rig: the eye rides on the horse's back
-  poseHorse(boneBuf[5], px, py, pz, p, cam.mode < 0.3, time, 7.7); horseEye(boneBuf[5], cam.duckK, eyeV);
+  poseHorse(boneBuf[5], px, py, pz, p, cam.mode < 0.3, time, 7.7); horseEye(boneBuf[5], cam.duckK, eyeV); hornUpdate(dt, p, boneBuf[5]);
   const k = cam.duckK, ex = eyeV[0], ey = eyeV[1], ez = eyeV[2];
   const base = portrait ? -0.19 : -0.19;
   const pt = base + clamp(p.vy * 0.00012, -0.11, 0.06) * (p.onG || p.onT ? 0 : 1) + k * 0.075 - st * 0.05 + 0.006 * Math.sin(p.ph + 2.4) * sp;
@@ -4978,7 +5067,7 @@ function render3D(dt) {
   // ── horses (skinned) ──
   let u = useP(PR.horse); setCommon(u); gl.bindVertexArray(hVAO); bindTex(4, texCoat); gl.uniform1i(u.uCoatT, 4); gl.uniform1f(u.uHairPass, 0);
   const nh = [], HD = window.__hd;
-  const horse = (buf, ci, silk, rg) => { gl.uniformMatrix4fv(u.uBn, false, buf); gl.uniform4fv(u.uHair, buf.hair); setCoat(u, ci, silk); drawH(rg); };
+  const horse = (buf, ci, silk, rg) => { hornUniforms(u, ci === 5); gl.uniformMatrix4fv(u.uBn, false, buf); gl.uniform4fv(u.uHair, buf.hair); setCoat(u, ci, silk); drawH(rg); };
   if (HD && HD.list) {
     HD.list.forEach((h, i) => { const b = dbgBuf[i] || (dbgBuf[i] = new Float32Array(NBONE * 16)); h.duckK = h.duck || 0;
       poseHorse(b, plLat + h.x, h.y || 0, pz + h.z, h, !!h.fp, h.t != null ? h.t : time, h.seed || 1); horse(b, h.coat == null ? 5 : h.coat, h.coat == null || h.coat === 5 ? MYSILK : SILK[h.coat], HM[h.lod ? 'lo' : 'hi'][h.fp ? 'fp' : 'all']);
@@ -5044,7 +5133,7 @@ function render3D(dt) {
   }
   gl.disable(gl.POLYGON_OFFSET_FILL); gl.enable(gl.BLEND); gl.colorMask(true, true, true, false);
   // ── the mount's mane, soft-edged (first person) ──
-  if (fpView || (HD && HD.list)) { u = useP(PR.horse); gl.uniform1f(u.uHairPass, 1); gl.bindVertexArray(hVAO);
+  if (fpView || (HD && HD.list)) { u = useP(PR.horse); gl.uniform1f(u.uHairPass, 1); gl.bindVertexArray(hVAO); hornUniforms(u, true);
     if (HD && HD.list) HD.list.forEach((h, i) => { if (h.fp) { gl.uniformMatrix4fv(u.uBn, false, dbgBuf[i]); gl.uniform4fv(u.uHair, dbgBuf[i].hair); setCoat(u, 5, MYSILK); drawH(HM.hi.mane); } });
     else { gl.uniformMatrix4fv(u.uBn, false, boneBuf[5]); gl.uniform4fv(u.uHair, boneBuf[5].hair); setCoat(u, 5, MYSILK); drawH(HM.hi.mane); } }
   if (curStage === 3) drawTrainFx(dt, trZ, trainVis);
@@ -5055,6 +5144,7 @@ function render3D(dt) {
     partData[o] = q.x; partData[o + 1] = q.y; partData[o + 2] = q.z; partData[o + 3] = q.size; partData[o + 4] = q.r; partData[o + 5] = q.g; partData[o + 6] = q.b;
     partData[o + 7] = q.al * (q.k === 0 ? Math.min(1, f * 1.6) * Math.min(1, (1 - f) * 8) : Math.min(1, f * 3)); partData[o + 8] = q.k; n++;
   }
+  if (!(HD && HD.list)) n += hornHalo(partData, n * 9);
   if (n) {
     u = useP(PR.part); setCommon(u); gl.uniform3f(u.uR, mCamR[0], mCamR[1], mCamR[2]); gl.uniform3f(u.uU, mCamR[4], mCamR[5], mCamR[6]);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -5993,7 +6083,7 @@ window.__game = {
   get ready() { return ready; }, get glError() { return (glOK ? '' : 'no webgl2 ') + glErr + shaderLog.join('\n'); },
   get stats() { return { draws: stats.draws, tris: Math.round(stats.tris), jsMs: stats.jsAvg, w: FB.w, h: FB.h, msaa: FB.ms, scale: RSC, bakeMs: bake.ms, verts: MB.n, meshes: Object.fromEntries(Object.entries(MESH).map(([k, v]) => [k, v.count / 3 | 0])), props: Object.fromEntries(Object.entries(PROPI).map(([k, v]) => [k, v.hi - v.lo])) }; },
   lockQuality(q) { qFixed = 1; quality = q; resize(); }, _tick(dt) { step(dt); }, _cam: cam, _gl: gl,
-  get _r() { return R; }, _inp: inp, get _btn() { return btn; }
+  get _r() { return R; }, _horn: HORN, _inp: inp, get _btn() { return btn; }
 };
 cupApi(window.__game);
 })();

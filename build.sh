@@ -7,7 +7,7 @@ cat <<'HTML'
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>🏇🏜️🏞️🏖️🛤️🏁</title>
+<title>Em-Oh-Gee Game 🏇🏁</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0b0d16;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 canvas{display:block;position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none}
